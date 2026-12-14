@@ -45,6 +45,7 @@ local function fallbackCheckSnapFilter(fishData)
     local var = _G.__var or (getgenv and getgenv().__var)
     if not var then return true end
     local names, relics, rarities, mutations, traits = {}, {}, {}, {}, {}
+    local names, relics, rarities = {}, {}, {}
     if type(var.SnapTargetManual) == "string" and var.SnapTargetManual ~= "" then
         for t in string.gmatch(var.SnapTargetManual, "([^,]+)") do
             local trimmed = t:match("^%s*(.-)%s*$")
@@ -79,16 +80,11 @@ local function fallbackCheckSnapFilter(fishData)
     local hasRarity = #rarities > 0
     local hasMut = (#mutations > 0 or #traits > 0)
     if not hasName and not hasRelic and not hasRarity and not hasMut then return true end
+    if not hasName and not hasRelic and not hasRarity then return true end
     local fishName = tostring(fishData.Name or fishData.name or "Unknown")
     local fName = fishName:lower()
     local rarity = fishData.Rarity or fishData.rarity
     if not rarity then
-        pcall(function()
-            local lib = require(ReplicatedStorage.shared.modules.library)
-            local fishTbl = (lib and lib.fish) or lib
-            local info = fishTbl and (fishTbl[fishName] or (fishData.Id and fishTbl[fishData.Id]))
-            if info then rarity = info.Rarity or info.rarity end
-        end)
         local fishTbl = getSnapFishLib()
         local info = fishTbl and (fishTbl[fishName] or (fishData.Id and fishTbl[fishData.Id]))
         if info then rarity = info.Rarity or info.rarity end
@@ -104,10 +100,11 @@ local function fallbackCheckSnapFilter(fishData)
             for _, tr in ipairs(traits) do
                 if (tr == "shiny" and fishData.Shiny) or (tr == "sparkling" and fishData.Sparkling) then traitOK = true break end
             end
+    if hasName then
+        for _, t in ipairs(names) do
+            if fName:find(t, 1, true) then return true end
         end
         local mutOK = (#mutations == 0)
-        if not mutOK and fishData.Mutation then
-            local mLower = tostring(fishData.Mutation):lower()
         if not mutOK then
             local rawMut = fishData.Mutation
             local hasNoMut = (rawMut == nil or rawMut == "" or tostring(rawMut):lower() == "none")
@@ -119,7 +116,6 @@ local function fallbackCheckSnapFilter(fishData)
                 mDisplayLower = tostring(mutLibData[rawMut].Display):lower()
             end
             for _, t in ipairs(mutations) do
-                if mLower:find(t, 1, true) then mutOK = true break end
                 if t == "none" then
                     if hasNoMut then mutOK = true break end
                 elseif not hasNoMut and (mLower == t or mDisplayLower == t or mLower:find(t, 1, true) or mDisplayLower:find(t, 1, true)) then
@@ -127,17 +123,13 @@ local function fallbackCheckSnapFilter(fishData)
                     break
                 end
             end
+    end
+    if hasRelic then
+        for _, t in ipairs(relics) do
+            if fName:find(t, 1, true) then return true end
         end
         mutMatch = traitOK and mutOK
     end
-    local rarityAndMutOK = false
-    if hasRarity and hasMut then rarityAndMutOK = rarityMatch and mutMatch
-    elseif hasRarity then rarityAndMutOK = rarityMatch
-    elseif hasMut then rarityAndMutOK = mutMatch end
-    if (hasRarity or hasMut) and rarityAndMutOK then return true end
-    if hasRelic and relicMatch then return true end
-    if hasName and nameMatch then return true end
-    return false
     local targetFishOK = false
     if hasName and hasRarity then
         targetFishOK = (nameMatch or rarityMatch)
@@ -145,6 +137,10 @@ local function fallbackCheckSnapFilter(fishData)
         targetFishOK = nameMatch
     elseif hasRarity then
         targetFishOK = rarityMatch
+    if hasRarity then
+        for _, t in ipairs(rarities) do
+            if fRarity == t then return true end
+        end
     end
     local shouldKeep = false
     if (hasName or hasRarity) and hasMut then
@@ -158,6 +154,7 @@ local function fallbackCheckSnapFilter(fishData)
         shouldKeep = true
     end
     return shouldKeep
+    return false
 end
 task.spawn(function()
     local elapsed = 0
@@ -251,24 +248,12 @@ task.spawn(function()
                 _G.LastShadyStartReelTime = tick()
             end
         end
-        local shouldSnap = false
-        local snapVar = _G.__var or (getgenv and getgenv().__var)
-        if snapVar and snapVar.AutoSnapEnabled then
-            local filterFn = _G.CheckSnapFilter or fallbackCheckSnapFilter
-            local okSnap, shouldKeep = pcall(filterFn, data.fish)
-            if okSnap and not shouldKeep then
-                shouldSnap = true
-            end
-        end
         local ok, instance = pcall(shieldOriginalStartReel, data)
         if not ok or not instance then
             if _G.ReelStartTick == myReelTick then
                 _G.IsReeling = false
             end
             return instance
-        end
-        if type(instance) == "table" then
-            instance.__shieldShouldSnap = shouldSnap
         end
         local barMult = (_G.__var and _G.__var.barSize) or (_G.Config and _G.Config.barSize) or 1
         if barMult and barMult > 1 then
@@ -277,7 +262,6 @@ task.spawn(function()
             end)
         end
         _G.LastCatchTick = tick()
-        if shouldSnap or (_G.Config and (_G.Config.InstantReel or _G.Config.AutoPerfectCatch)) then
         local snapVarInit = _G.__var or (getgenv and getgenv().__var)
         local snapEnabledInit = (snapVarInit and snapVarInit.AutoSnapEnabled) == true
         if snapEnabledInit or (_G.Config and (_G.Config.InstantReel or _G.Config.AutoPerfectCatch)) then
@@ -287,7 +271,6 @@ task.spawn(function()
             elseif type(_G.Config.perfectCatchEnabled) == "number" then
                 perfectChance = _G.Config.perfectCatchEnabled
             end
-            local isPerfect = (not shouldSnap) and (math.random(100) <= perfectChance)
             local isPerfect = (math.random(100) <= perfectChance)
             instance.perfect = isPerfect
             task.spawn(function()
@@ -341,8 +324,6 @@ task.spawn(function()
                     task.wait(0.28)
                     instance.active = true
                     instance.ready = true
-                    local isBreakStreak = shouldSnap
-                    if isBreakStreak then
                     local isBreakStreak = false
                     if shouldSnap then
                         isBreakStreak = true
