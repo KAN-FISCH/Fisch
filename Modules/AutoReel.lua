@@ -44,8 +44,8 @@ local function fallbackCheckSnapFilter(fishData)
     if not fishData then return true end
     local var = _G.__var or (getgenv and getgenv().__var)
     if not var then return true end
-    local names, relics, rarities, mutations, traits = {}, {}, {}, {}, {}
     local names, relics, rarities = {}, {}, {}
+    local names, relics, rarities, mutations, traits = {}, {}, {}, {}, {}
     if type(var.SnapTargetManual) == "string" and var.SnapTargetManual ~= "" then
         for t in string.gmatch(var.SnapTargetManual, "([^,]+)") do
             local trimmed = t:match("^%s*(.-)%s*$")
@@ -78,9 +78,9 @@ local function fallbackCheckSnapFilter(fishData)
     local hasName = #names > 0
     local hasRelic = #relics > 0
     local hasRarity = #rarities > 0
+    if not hasName and not hasRelic and not hasRarity then return true end
     local hasMut = (#mutations > 0 or #traits > 0)
     if not hasName and not hasRelic and not hasRarity and not hasMut then return true end
-    if not hasName and not hasRelic and not hasRarity then return true end
     local fishName = tostring(fishData.Name or fishData.name or "Unknown")
     local fName = fishName:lower()
     local rarity = fishData.Rarity or fishData.rarity
@@ -90,6 +90,9 @@ local function fallbackCheckSnapFilter(fishData)
         if info then rarity = info.Rarity or info.rarity end
     end
     local fRarity = tostring(rarity or "Common"):lower()
+    if hasName then
+        for _, t in ipairs(names) do
+            if fName:find(t, 1, true) then return true end
     local nameMatch, relicMatch, rarityMatch, mutMatch = false, false, false, false
     for _, t in ipairs(names) do if fName:find(t, 1, true) then nameMatch = true break end end
     for _, t in ipairs(relics) do if fName:find(t, 1, true) then relicMatch = true break end end
@@ -100,10 +103,11 @@ local function fallbackCheckSnapFilter(fishData)
             for _, tr in ipairs(traits) do
                 if (tr == "shiny" and fishData.Shiny) or (tr == "sparkling" and fishData.Sparkling) then traitOK = true break end
             end
-    if hasName then
-        for _, t in ipairs(names) do
-            if fName:find(t, 1, true) then return true end
         end
+    end
+    if hasRelic then
+        for _, t in ipairs(relics) do
+            if fName:find(t, 1, true) then return true end
         local mutOK = (#mutations == 0)
         if not mutOK then
             local rawMut = fishData.Mutation
@@ -123,13 +127,13 @@ local function fallbackCheckSnapFilter(fishData)
                     break
                 end
             end
-    end
-    if hasRelic then
-        for _, t in ipairs(relics) do
-            if fName:find(t, 1, true) then return true end
         end
         mutMatch = traitOK and mutOK
     end
+    if hasRarity then
+        for _, t in ipairs(rarities) do
+            if fRarity == t then return true end
+        end
     local targetFishOK = false
     if hasName and hasRarity then
         targetFishOK = (nameMatch or rarityMatch)
@@ -137,11 +141,8 @@ local function fallbackCheckSnapFilter(fishData)
         targetFishOK = nameMatch
     elseif hasRarity then
         targetFishOK = rarityMatch
-    if hasRarity then
-        for _, t in ipairs(rarities) do
-            if fRarity == t then return true end
-        end
     end
+    return false
     local shouldKeep = false
     if (hasName or hasRarity) and hasMut then
         shouldKeep = targetFishOK and mutMatch
@@ -154,7 +155,6 @@ local function fallbackCheckSnapFilter(fishData)
         shouldKeep = true
     end
     return shouldKeep
-    return false
 end
 task.spawn(function()
     local elapsed = 0
