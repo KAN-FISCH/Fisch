@@ -970,14 +970,14 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
     _G.ClearSnapCache = clearSnapCache
     local function buildFilterCache()
         local cache = {
+            names    = {},
+            relics   = {},
+            rarities = {},
             names      = {},
             relics     = {},
             rarities   = {},
             mutations  = {},
             traits     = {},
-            names    = {},
-            relics   = {},
-            rarities = {},
         }
         local targetManual = _G.__var and _G.__var.SnapTargetManual
         if targetManual and targetManual ~= "" then
@@ -1014,6 +1014,7 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
                 table.insert(cache.rarities, snapRarity:lower())
             end
         end
+        if #cache.rarities > 0 or #cache.names > 0 or #cache.relics > 0 then
         local snapMutations = _G.__var and _G.__var.SnapMutations
         if snapMutations then
             for k, v in pairs(snapMutations) do
@@ -1034,11 +1035,13 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
                 end
             end
         end
-        if #cache.rarities > 0 or #cache.names > 0 or #cache.relics > 0 then
+        if #cache.rarities > 0 or #cache.names > 0 or #cache.relics > 0 or #cache.mutations > 0 or #cache.traits > 0 then
             local parts = {}
             if #cache.rarities > 0 then table.insert(parts, "rarities=" .. table.concat(cache.rarities, ",")) end
             if #cache.names > 0 then table.insert(parts, "names=" .. table.concat(cache.names, ",")) end
             if #cache.relics > 0 then table.insert(parts, "relics=" .. table.concat(cache.relics, ",")) end
+            if #cache.mutations > 0 then table.insert(parts, "mutations=" .. table.concat(cache.mutations, ",")) end
+            if #cache.traits > 0 then table.insert(parts, "traits=" .. table.concat(cache.traits, ",")) end
             warn("[SnapFilter] Cache built: " .. table.concat(parts, " | "))
         end
         filterCache = cache
@@ -1047,15 +1050,15 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
     local function checkSnapFilter(fishData)
         if not fishData then return true end
         local cache = filterCache or buildFilterCache()
+        local hasNameFilter   = (#cache.names > 0)
+        local hasRelicFilter  = (#cache.relics > 0)
+        local hasRarityFilter = (#cache.rarities > 0)
+        if not hasNameFilter and not hasRelicFilter and not hasRarityFilter then
         local hasNameFilter     = (#cache.names > 0)
         local hasRelicFilter    = (#cache.relics > 0)
         local hasRarityFilter   = (#cache.rarities > 0)
         local hasMutationFilter = (#cache.mutations > 0 or #cache.traits > 0)
         if not hasNameFilter and not hasRelicFilter and not hasRarityFilter and not hasMutationFilter then
-        local hasNameFilter   = (#cache.names > 0)
-        local hasRelicFilter  = (#cache.relics > 0)
-        local hasRarityFilter = (#cache.rarities > 0)
-        if not hasNameFilter and not hasRelicFilter and not hasRarityFilter then
             return true
         end
         local fishName = fishData.Name or fishData.name or "Unknown"
@@ -1079,9 +1082,9 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
         if hasNameFilter then
             for _, t in ipairs(cache.names) do
                 if fName:find(t, 1, true) then
+                    return true
                     nameMatch = true
                     break
-                    return true
                 end
             end
         end
@@ -1089,9 +1092,9 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
         if hasRelicFilter then
             for _, t in ipairs(cache.relics) do
                 if fName:find(t, 1, true) then
+                    return true
                     relicMatch = true
                     break
-                    return true
                 end
             end
         end
@@ -1099,12 +1102,13 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
         if hasRarityFilter then
             for _, t in ipairs(cache.rarities) do
                 if fRarity == t then
+                    return true
                     rarityMatch = true
                     break
-                    return true
                 end
             end
         end
+        return false
         local mutationMatch = false
         if hasMutationFilter then
             local traitOK = (#cache.traits == 0)
@@ -1164,7 +1168,6 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
             shouldKeep = true
         end
         return shouldKeep
-        return false
     end
     _G.CheckSnapFilter = checkSnapFilter
     local function showCatchNotification(fishData)
