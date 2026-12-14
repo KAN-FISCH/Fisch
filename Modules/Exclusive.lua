@@ -50,6 +50,9 @@ local function getFishLib()
         local shared = ReplicatedStorage:WaitForChild("shared", 5)
         local modules = shared and shared:WaitForChild("modules", 5)
         local library = modules and modules:WaitForChild("library", 5)
+        local shared = ReplicatedStorage:FindFirstChild("shared")
+        local modules = shared and shared:FindFirstChild("modules")
+        local library = modules and modules:FindFirstChild("library")
         local fishMod = library and library:FindFirstChild("fish")
         if fishMod then
             fishLib = require(fishMod)
@@ -67,12 +70,21 @@ local function getMutLib()
         local modules = shared and shared:WaitForChild("modules", 5)
         local fishing = modules and modules:WaitForChild("fishing", 5)
         local mutMod = fishing and fishing:WaitForChild("mutations", 5)
+        local shared = ReplicatedStorage:FindFirstChild("shared")
+        local modules = shared and shared:FindFirstChild("modules")
+        local fishing = modules and modules:FindFirstChild("fishing")
+        local mutMod = fishing and fishing:FindFirstChild("mutations")
         if mutMod then
             mutLib = require(mutMod)
         end
     end)
     return mutLib
 end
+task.spawn(function()
+    task.wait(1)
+    getFishLib()
+    getMutLib()
+end)
 local function createFishNotification(fishName, mutation, fishWeight, estimatedPrice, rarity)
     local playerGui = getPlayerGui()
     if not playerGui then return end
@@ -1108,11 +1120,27 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
                 local mutDisplay = mutation
                 if mutLibData and mutLibData[mutation] and mutLibData[mutation].Display then
                     mutDisplay = mutLibData[mutation].Display
+            if not mutOK then
+                local hasNoMut = (mutation == nil or mutation == "" or tostring(mutation):lower() == "none")
+                local mLower = hasNoMut and "" or tostring(mutation):lower()
+                local mDisplayLower = mLower
+                if not hasNoMut then
+                    local currentMutLib = getMutLib()
+                    local mutLibData = currentMutLib and (currentMutLib.Mutations or currentMutLib)
+                    if mutLibData and mutLibData[mutation] and mutLibData[mutation].Display then
+                        mDisplayLower = tostring(mutLibData[mutation].Display):lower()
+                    end
                 end
                 local mLower        = mutation:lower()
                 local mDisplayLower = mutDisplay:lower()
                 for _, t in ipairs(cache.mutations) do
                     if mLower:find(t, 1, true) or mDisplayLower:find(t, 1, true) then
+                    if t == "none" then
+                        if hasNoMut then
+                            mutOK = true
+                            break
+                        end
+                    elseif not hasNoMut and (mLower == t or mDisplayLower == t or mLower:find(t, 1, true) or mDisplayLower:find(t, 1, true)) then
                         mutOK = true
                         break
                     end
@@ -1125,16 +1153,28 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
         local rarityAndMutationOK = true
         if hasRarityFilter and hasMutationFilter then
             rarityAndMutationOK = (rarityMatch and mutationMatch)
+        local targetFishOK = false
+        if hasNameFilter and hasRarityFilter then
+            targetFishOK = (nameMatch or rarityMatch)
+        elseif hasNameFilter then
+            targetFishOK = nameMatch
         elseif hasRarityFilter then
             rarityAndMutationOK = rarityMatch
         elseif hasMutationFilter then
             rarityAndMutationOK = mutationMatch
         else
             rarityAndMutationOK = false
+            targetFishOK = rarityMatch
         end
         local shouldKeep = false
         if (hasRarityFilter or hasMutationFilter) and rarityAndMutationOK then
             shouldKeep = true
+        if (hasNameFilter or hasRarityFilter) and hasMutationFilter then
+            shouldKeep = (targetFishOK and mutationMatch)
+        elseif hasNameFilter or hasRarityFilter then
+            shouldKeep = targetFishOK
+        elseif hasMutationFilter then
+            shouldKeep = mutationMatch
         end
         if hasRelicFilter and relicMatch then
             shouldKeep = true
