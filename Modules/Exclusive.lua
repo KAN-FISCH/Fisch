@@ -47,15 +47,12 @@ end
 local function getFishLib()
     if fishLib then return fishLib end
     pcall(function()
-        local shared = ReplicatedStorage:FindFirstChild("shared")
-        local modules = shared and shared:FindFirstChild("modules")
-        local library = modules and modules:FindFirstChild("library")
-        local fishMod = library and library:FindFirstChild("fish")
+        local shared = ReplicatedStorage:WaitForChild("shared", 5)
+        local modules = shared and shared:WaitForChild("modules", 5)
+        local library = modules and modules:WaitForChild("library", 5)
+        local fishMod = library and library:WaitForChild("fish", 5)
         if fishMod then
             fishLib = require(fishMod)
-        elseif library then
-            local lib = require(library)
-            fishLib = (lib and lib.fish) or lib
         end
     end)
     return fishLib
@@ -63,21 +60,16 @@ end
 local function getMutLib()
     if mutLib then return mutLib end
     pcall(function()
-        local shared = ReplicatedStorage:FindFirstChild("shared")
-        local modules = shared and shared:FindFirstChild("modules")
-        local fishing = modules and modules:FindFirstChild("fishing")
-        local mutMod = fishing and fishing:FindFirstChild("mutations")
+        local shared = ReplicatedStorage:WaitForChild("shared", 5)
+        local modules = shared and shared:WaitForChild("modules", 5)
+        local fishing = modules and modules:WaitForChild("fishing", 5)
+        local mutMod = fishing and fishing:WaitForChild("mutations", 5)
         if mutMod then
             mutLib = require(mutMod)
         end
     end)
     return mutLib
 end
-task.spawn(function()
-    task.wait(1)
-    getFishLib()
-    getMutLib()
-end)
 local function createFishNotification(fishName, mutation, fishWeight, estimatedPrice, rarity)
     local playerGui = getPlayerGui()
     if not playerGui then return end
@@ -970,9 +962,6 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
     _G.ClearSnapCache = clearSnapCache
     local function buildFilterCache()
         local cache = {
-            names    = {},
-            relics   = {},
-            rarities = {},
             names      = {},
             relics     = {},
             rarities   = {},
@@ -1014,7 +1003,6 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
                 table.insert(cache.rarities, snapRarity:lower())
             end
         end
-        if #cache.rarities > 0 or #cache.names > 0 or #cache.relics > 0 then
         local snapMutations = _G.__var and _G.__var.SnapMutations
         if snapMutations then
             for k, v in pairs(snapMutations) do
@@ -1035,13 +1023,11 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
                 end
             end
         end
-        if #cache.rarities > 0 or #cache.names > 0 or #cache.relics > 0 or #cache.mutations > 0 or #cache.traits > 0 then
+        if #cache.rarities > 0 or #cache.names > 0 or #cache.relics > 0 then
             local parts = {}
             if #cache.rarities > 0 then table.insert(parts, "rarities=" .. table.concat(cache.rarities, ",")) end
             if #cache.names > 0 then table.insert(parts, "names=" .. table.concat(cache.names, ",")) end
             if #cache.relics > 0 then table.insert(parts, "relics=" .. table.concat(cache.relics, ",")) end
-            if #cache.mutations > 0 then table.insert(parts, "mutations=" .. table.concat(cache.mutations, ",")) end
-            if #cache.traits > 0 then table.insert(parts, "traits=" .. table.concat(cache.traits, ",")) end
             warn("[SnapFilter] Cache built: " .. table.concat(parts, " | "))
         end
         filterCache = cache
@@ -1050,10 +1036,6 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
     local function checkSnapFilter(fishData)
         if not fishData then return true end
         local cache = filterCache or buildFilterCache()
-        local hasNameFilter   = (#cache.names > 0)
-        local hasRelicFilter  = (#cache.relics > 0)
-        local hasRarityFilter = (#cache.rarities > 0)
-        if not hasNameFilter and not hasRelicFilter and not hasRarityFilter then
         local hasNameFilter     = (#cache.names > 0)
         local hasRelicFilter    = (#cache.relics > 0)
         local hasRarityFilter   = (#cache.rarities > 0)
@@ -1082,7 +1064,6 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
         if hasNameFilter then
             for _, t in ipairs(cache.names) do
                 if fName:find(t, 1, true) then
-                    return true
                     nameMatch = true
                     break
                 end
@@ -1092,7 +1073,6 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
         if hasRelicFilter then
             for _, t in ipairs(cache.relics) do
                 if fName:find(t, 1, true) then
-                    return true
                     relicMatch = true
                     break
                 end
@@ -1101,14 +1081,12 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
         local rarityMatch = false
         if hasRarityFilter then
             for _, t in ipairs(cache.rarities) do
-                if fRarity == t then
-                    return true
+                if fRarity == t or fRarity:find(t, 1, true) then
                     rarityMatch = true
                     break
                 end
             end
         end
-        return false
         local mutationMatch = false
         if hasMutationFilter then
             local traitOK = (#cache.traits == 0)
@@ -1121,24 +1099,17 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
                 end
             end
             local mutOK = (#cache.mutations == 0)
-            if not mutOK then
-                local hasNoMut = (mutation == nil or mutation == "" or tostring(mutation):lower() == "none")
-                local mLower = hasNoMut and "" or tostring(mutation):lower()
-                local mDisplayLower = mLower
-                if not hasNoMut then
-                    local currentMutLib = getMutLib()
-                    local mutLibData = currentMutLib and (currentMutLib.Mutations or currentMutLib)
-                    if mutLibData and mutLibData[mutation] and mutLibData[mutation].Display then
-                        mDisplayLower = tostring(mutLibData[mutation].Display):lower()
-                    end
+            if not mutOK and mutation then
+                local currentMutLib = getMutLib()
+                local mutLibData = currentMutLib and (currentMutLib.Mutations or currentMutLib)
+                local mutDisplay = mutation
+                if mutLibData and mutLibData[mutation] and mutLibData[mutation].Display then
+                    mutDisplay = mutLibData[mutation].Display
                 end
+                local mLower        = mutation:lower()
+                local mDisplayLower = mutDisplay:lower()
                 for _, t in ipairs(cache.mutations) do
-                    if t == "none" then
-                        if hasNoMut then
-                            mutOK = true
-                            break
-                        end
-                    elseif not hasNoMut and (mLower == t or mDisplayLower == t or mLower:find(t, 1, true) or mDisplayLower:find(t, 1, true)) then
+                    if mLower:find(t, 1, true) or mDisplayLower:find(t, 1, true) then
                         mutOK = true
                         break
                     end
@@ -1148,23 +1119,24 @@ local function Init(ExclusiveSection, AutoMineSection, AutoSaveSection, EspChara
         end
         local anyActive = hasRelicFilter or hasNameFilter or hasRarityFilter or hasMutationFilter
         if not anyActive then return true end
-        local targetFishOK = false
-        if hasNameFilter and hasRarityFilter then
-            targetFishOK = (nameMatch or rarityMatch)
-        elseif hasNameFilter then
-            targetFishOK = nameMatch
+        local rarityAndMutationOK = true
+        if hasRarityFilter and hasMutationFilter then
+            rarityAndMutationOK = (rarityMatch and mutationMatch)
         elseif hasRarityFilter then
-            targetFishOK = rarityMatch
+            rarityAndMutationOK = rarityMatch
+        elseif hasMutationFilter then
+            rarityAndMutationOK = mutationMatch
+        else
+            rarityAndMutationOK = false
         end
         local shouldKeep = false
-        if (hasNameFilter or hasRarityFilter) and hasMutationFilter then
-            shouldKeep = (targetFishOK and mutationMatch)
-        elseif hasNameFilter or hasRarityFilter then
-            shouldKeep = targetFishOK
-        elseif hasMutationFilter then
-            shouldKeep = mutationMatch
+        if (hasRarityFilter or hasMutationFilter) and rarityAndMutationOK then
+            shouldKeep = true
         end
         if hasRelicFilter and relicMatch then
+            shouldKeep = true
+        end
+        if hasNameFilter and nameMatch then
             shouldKeep = true
         end
         return shouldKeep
