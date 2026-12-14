@@ -4,6 +4,24 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local shieldReelHooked = false
 local shieldOriginalStartReel = nil
+
+local function reelLog(...)
+    local parts = {}
+    for i = 1, select("#", ...) do
+        parts[i] = tostring(select(i, ...))
+    end
+    local line = string.format("[%s] %s\n", os.date("%H:%M:%S"), table.concat(parts, " "))
+    pcall(function()
+        if appendfile then
+            appendfile("AutoReel_Log.txt", line)
+        elseif writefile then
+            local prev = (isfile and isfile("AutoReel_Log.txt") and readfile and readfile("AutoReel_Log.txt")) or ""
+            writefile("AutoReel_Log.txt", prev .. line)
+        end
+    end)
+end
+
+reelLog("=== AutoReel.lua loaded ===")
 task.spawn(function()
     if shieldReelHooked then return end
     local elapsed = 0
@@ -12,16 +30,23 @@ task.spawn(function()
         elapsed = elapsed + 0.5
     end
     if not ReplicatedStorage:FindFirstChild("client") then return end
+    if not ReplicatedStorage:FindFirstChild("client") then
+        reelLog("ERROR: ReplicatedStorage.client not found after 10s")
+        return
+    end
     local ok, controller = pcall(require, ReplicatedStorage.client.legacyControllers.ReelController)
     if not ok or not controller then return end
-    shieldOriginalStartReel = controller.StartReel
+    if not ok or not controller then
+        reelLog("ERROR: Failed to require ReelController:", controller)
+        return
+    end
+    reelLog("Hooked ReelController successfully")
     if not _G._ShieldOriginalStartReel then
         _G._ShieldOriginalStartReel = controller.StartReel
     end
     shieldOriginalStartReel = _G._ShieldOriginalStartReel
     shieldReelHooked = true
     if controller.Update then
-        local oldUpdate = controller.Update
         if not _G._ShieldOriginalReelUpdate then
             _G._ShieldOriginalReelUpdate = controller.Update
         end
@@ -107,14 +132,18 @@ task.spawn(function()
             if okFilter and not shouldKeep then
                 shouldSnap = true
             end
+            reelLog("StartReel filter:", "ok=", okFilter, "shouldKeep=", shouldKeep, "shouldSnap=", shouldSnap)
         end
+        reelLog("StartReel called:", "InstantReel=", _G.Config.InstantReel, "AutoReel=", _G.Config.AutoReel, "AutoSnap=", _G.__var and _G.__var.AutoSnapEnabled, "shouldSnap=", shouldSnap)
         local ok, instance = pcall(shieldOriginalStartReel, data)
         if not ok or not instance then
+            reelLog("ERROR: shieldOriginalStartReel failed:", ok, instance)
             if _G.ReelStartTick == myReelTick then
                 _G.IsReeling = false
             end
             return instance
         end
+        reelLog("Instance created:", "Finish=", typeof(instance.Finish), "EndMinigame=", typeof(instance.EndMinigame), "OnReelFinished=", instance.OnReelFinished ~= nil, "ready=", instance.ready)
         local barMult = (_G.__var and _G.__var.barSize) or (_G.Config and _G.Config.barSize) or 1
         if barMult and barMult > 1 then
             pcall(function()
@@ -193,9 +222,9 @@ task.spawn(function()
                     if shouldSnap then
                         isSnapping = true
                     end
-                    pcall(function()
                     local okFinish, errFinish = pcall(function()
                         if isBreakStreak then
+                            reelLog("Calling FAIL/SNAP finish (isBreakStreak=true, shouldSnap=" .. tostring(shouldSnap) .. ")")
                             _G.LocalReelsBroken = (_G.LocalReelsBroken or 0) + 1
                             _G.LocalCurrentStreak = 0
                             if _G.Config then
@@ -208,8 +237,11 @@ task.spawn(function()
                                 instance:EndMinigame(false)
                             elseif instance.OnReelFinished then
                                 instance.OnReelFinished:Fire(false)
+                            else
+                                reelLog("WARN: No Finish/EndMinigame/OnReelFinished method on instance!")
                             end
                         else
+                            reelLog("Calling CATCH finish (true)")
                             _G.LocalFishCaught = (_G.LocalFishCaught or 0) + 1
                             _G.LocalCurrentStreak = (_G.LocalCurrentStreak or 0) + 1
                             if instance.perfect then
@@ -282,7 +314,10 @@ task.spawn(function()
                         end
                     end)
                     if not okFinish then
+                        reelLog("ERROR in Finish:", errFinish)
                         warn("[AutoReel] Finish error:", errFinish)
+                    else
+                        reelLog("Finish completed OK")
                     end
                     if shouldSnap then
                         isSnapping = false
