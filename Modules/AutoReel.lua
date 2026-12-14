@@ -2,192 +2,10 @@ local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-_G.__ShieldAutoReelVersion = (_G.__ShieldAutoReelVersion or 0) + 1
-local myAutoReelVersion = _G.__ShieldAutoReelVersion
-local cachedFishLib = nil
-local cachedMutLib = nil
-local function getSnapFishLib()
-    if cachedFishLib then return cachedFishLib end
-    pcall(function()
-        local shared = ReplicatedStorage:FindFirstChild("shared")
-        local modules = shared and shared:FindFirstChild("modules")
-        local library = modules and modules:FindFirstChild("library")
-        if library and library:IsA("ModuleScript") then
-            local okLib, lib = pcall(require, library)
-            if okLib and type(lib) == "table" then
-                cachedFishLib = lib.fish or lib.Fish or lib
-            end
-        end
-        if not cachedFishLib and library then
-            local fishMod = library:FindFirstChild("fish")
-            if fishMod and fishMod:IsA("ModuleScript") then
-                local okFish, fishTbl = pcall(require, fishMod)
-                if okFish and type(fishTbl) == "table" then
-                    cachedFishLib = fishTbl
-                end
-            end
-        end
-    end)
-    return cachedFishLib
-end
-local function getSnapMutLib()
-    if cachedMutLib then return cachedMutLib end
-    pcall(function()
-        local shared = ReplicatedStorage:FindFirstChild("shared")
-        local modules = shared and shared:FindFirstChild("modules")
-        local fishing = modules and modules:FindFirstChild("fishing")
-        local mutMod = fishing and fishing:FindFirstChild("mutations")
-        if mutMod and mutMod:IsA("ModuleScript") then
-            local okMut, mutTbl = pcall(require, mutMod)
-            if okMut and type(mutTbl) == "table" then
-                cachedMutLib = mutTbl
-            end
-        end
-        if not cachedMutLib then
-            local library = modules and modules:FindFirstChild("library")
-            if library and library:IsA("ModuleScript") then
-                local okLib, lib = pcall(require, library)
-                if okLib and type(lib) == "table" and type(lib.mutations) == "table" then
-                    cachedMutLib = lib.mutations
-                end
-            end
-        end
-    end)
-    return cachedMutLib
-end
+local shieldReelHooked = false
+local shieldOriginalStartReel = nil
 task.spawn(function()
-    task.wait(1)
-    getSnapFishLib()
-    getSnapMutLib()
-end)
-local function isAutoSnapEnabled()
-    local gVar = _G.__var
-    local envVar = getgenv and getgenv().__var
-    return (gVar and gVar.AutoSnapEnabled == true) or (envVar and envVar.AutoSnapEnabled == true) or false
-end
-local function getSnapField(fieldName)
-    local gVar = _G.__var
-    local envVar = getgenv and getgenv().__var
-    local v1 = gVar and gVar[fieldName]
-    local v2 = envVar and envVar[fieldName]
-    if type(v1) == "table" and next(v1) ~= nil then return v1 end
-    if type(v2) == "table" and next(v2) ~= nil then return v2 end
-    if type(v1) == "string" and v1 ~= "" then return v1 end
-    if type(v2) == "string" and v2 ~= "" then return v2 end
-    return v1 ~= nil and v1 or v2
-end
-local function checkSnapFilter(fishData)
-    if not fishData then return true end
-    local names, relics, rarities, mutations, traits = {}, {}, {}, {}, {}
-    local targetManual = getSnapField("SnapTargetManual")
-    if type(targetManual) == "string" and targetManual ~= "" then
-        for t in string.gmatch(targetManual, "([^,]+)") do
-            local trimmed = t:match("^%s*(.-)%s*$")
-            if trimmed ~= "" then table.insert(names, trimmed:lower()) end
-        end
-    end
-    local snapRelics = getSnapField("SnapRelics")
-    if type(snapRelics) == "table" then
-        for k, v in pairs(snapRelics) do
-            if type(k) == "string" and v == true then table.insert(relics, k:lower())
-            elseif type(v) == "string" and v ~= "" then table.insert(relics, v:lower()) end
-        end
-    end
-    local snapRarity = getSnapField("SnapRarity")
-    if type(snapRarity) == "table" then
-        for k, v in pairs(snapRarity) do
-            if type(k) == "string" and v == true then table.insert(rarities, k:lower())
-            elseif type(v) == "string" and v ~= "" then table.insert(rarities, v:lower()) end
-        end
-    elseif type(snapRarity) == "string" and snapRarity ~= "" then
-        table.insert(rarities, snapRarity:lower())
-    end
-    local snapMutations = getSnapField("SnapMutations")
-    if type(snapMutations) == "table" then
-        for k, v in pairs(snapMutations) do
-            local val = (type(k) == "string" and v == true and k:lower()) or (type(v) == "string" and v ~= "" and v:lower())
-            if val then
-                if val == "shiny" or val == "sparkling" then table.insert(traits, val)
-                else table.insert(mutations, val) end
-            end
-        end
-    end
-    local hasName = #names > 0
-    local hasRelic = #relics > 0
-    local hasRarity = #rarities > 0
-    local hasMut = (#mutations > 0 or #traits > 0)
-    if not hasName and not hasRelic and not hasRarity and not hasMut then return true end
-    local fishName = tostring(fishData.Name or fishData.name or "Unknown")
-    local fName = fishName:lower()
-    local rarity = fishData.Rarity or fishData.rarity
-    if not rarity then
-        local fishTbl = getSnapFishLib()
-        local info = fishTbl and (fishTbl[fishName] or (fishData.Id and fishTbl[fishData.Id]))
-        if info then rarity = info.Rarity or info.rarity end
-    end
-    local fRarity = tostring(rarity or "Common"):lower()
-    local nameMatch, relicMatch, rarityMatch, mutMatch = false, false, false, false
-    for _, t in ipairs(names) do if fName:find(t, 1, true) then nameMatch = true break end end
-    for _, t in ipairs(relics) do if fName:find(t, 1, true) then relicMatch = true break end end
-    for _, t in ipairs(rarities) do if fRarity == t then rarityMatch = true break end end
-    if hasMut then
-        local traitOK = (#traits == 0)
-        if not traitOK then
-            for _, tr in ipairs(traits) do
-                if (tr == "shiny" and fishData.Shiny) or (tr == "sparkling" and fishData.Sparkling) then traitOK = true break end
-            end
-        end
-        local mutOK = (#mutations == 0)
-        if not mutOK then
-            local rawMut = fishData.Mutation
-            local hasNoMut = (rawMut == nil or rawMut == "" or tostring(rawMut):lower() == "none")
-            local mutLibData = getSnapMutLib()
-            mutLibData = mutLibData and (mutLibData.Mutations or mutLibData)
-            local mLower = hasNoMut and "" or tostring(rawMut):lower()
-            local mDisplayLower = mLower
-            if not hasNoMut and mutLibData and mutLibData[rawMut] and mutLibData[rawMut].Display then
-                mDisplayLower = tostring(mutLibData[rawMut].Display):lower()
-            end
-            for _, t in ipairs(mutations) do
-                if t == "none" then
-                    if hasNoMut then mutOK = true break end
-                elseif not hasNoMut and (mLower == t or mDisplayLower == t or mLower:find(t, 1, true) or mDisplayLower:find(t, 1, true)) then
-                    mutOK = true
-                    break
-                end
-            end
-        end
-        mutMatch = traitOK and mutOK
-    end
-    local targetFishOK = false
-    if hasName and hasRarity then
-        targetFishOK = (nameMatch or rarityMatch)
-    elseif hasName then
-        targetFishOK = nameMatch
-    elseif hasRarity then
-        targetFishOK = rarityMatch
-    end
-    local shouldKeep = false
-    if (hasName or hasRarity) and hasMut then
-        shouldKeep = targetFishOK and mutMatch
-    elseif hasName or hasRarity then
-        shouldKeep = targetFishOK
-    elseif hasMut then
-        shouldKeep = mutMatch
-    end
-    if hasRelic and relicMatch then
-        shouldKeep = true
-    end
-    warn(string.format(
-        "[AutoSnap] %s (%s) | Mut=%s Shiny=%s Spark=%s | Keep=%s -> %s",
-        fishName, tostring(rarity or "Common"), tostring(fishData.Mutation or "None"),
-        tostring(fishData.Shiny == true), tostring(fishData.Sparkling == true),
-        tostring(shouldKeep), shouldKeep and "CATCH" or "CANCEL"
-    ))
-    return shouldKeep
-end
-_G.CheckSnapFilter = checkSnapFilter
-task.spawn(function()
+    if shieldReelHooked then return end
     local elapsed = 0
     while not ReplicatedStorage:FindFirstChild("client") and elapsed < 10 do
         task.wait(0.5)
@@ -196,22 +14,17 @@ task.spawn(function()
     if not ReplicatedStorage:FindFirstChild("client") then return end
     local ok, controller = pcall(require, ReplicatedStorage.client.legacyControllers.ReelController)
     if not ok or not controller then return end
-    if not _G.__ShieldOriginalStartReel then
-        _G.__ShieldOriginalStartReel = controller.StartReel
-    end
-    local shieldOriginalStartReel = _G.__ShieldOriginalStartReel
+    shieldOriginalStartReel = controller.StartReel
+    shieldReelHooked = true
     if controller.Update then
-        if not _G.__ShieldOriginalUpdate then
-            _G.__ShieldOriginalUpdate = controller.Update
-        end
-        local oldUpdate = _G.__ShieldOriginalUpdate
+        local oldUpdate = controller.Update
         controller.Update = function(self, dt)
             local barMult = (_G.__var and _G.__var.barSize) or (_G.Config and _G.Config.barSize) or 1
             if barMult and barMult > 1 then
                 if self.barScale then self.barScale = math.clamp(self.barScale * barMult, 0.05, 1) end
             end
             oldUpdate(self, dt)
-            if not self.__shieldShouldSnap and _G.Config and _G.Config.AutoReel and _G.Config.ReelMode == "Legit" then
+            if _G.Config and _G.Config.AutoReel and _G.Config.ReelMode == "Legit" then
                 self.fishPosition = self.barPosition
             end
         end
@@ -260,6 +73,7 @@ task.spawn(function()
             end
         end)
     end)
+    local isSnapping = false
     controller.StartReel = function(data)
         if not data or not _G.Config then
             return shieldOriginalStartReel(data)
@@ -279,6 +93,56 @@ task.spawn(function()
                 _G.LastShadyStartReelTime = tick()
             end
         end
+        if not isSnapping and _G.__var and _G.__var.AutoSnapEnabled and _G.CheckSnapFilter then
+            local char = LocalPlayer.Character
+            local gameIsReeling = char and char:GetAttribute("Reeling")
+            if not gameIsReeling then
+                local shouldKeep = _G.CheckSnapFilter(data.fish)
+                if not shouldKeep then
+                    isSnapping = true
+                    pcall(function()
+                        local events = ReplicatedStorage:FindFirstChild("events")
+                        if events then
+                            local dropRod = events:FindFirstChild("drop_bobber") or events:FindFirstChild("DropBobber")
+                            if dropRod then dropRod:FireServer() end
+                        end
+                    end)
+                    pcall(function()
+                        local pkg = ReplicatedStorage:FindFirstChild("packages")
+                        local netMod = pkg and pkg:FindFirstChild("Net")
+                        if netMod then
+                            local okNet, Net = pcall(require, netMod)
+                            if okNet and Net then
+                                local finishEvent = Net:RemoteEvent("Reel/Finish")
+                                if finishEvent then
+                                    finishEvent:FireServer({
+                                        e = -0.033138427883387,
+                                        p = false,
+                                        l = {},
+                                        d = {}
+                                    })
+                                end
+                            end
+                        end
+                    end)
+                    local dummyInstance = {
+                        active = false,
+                        ready = false,
+                        OnReady = { Connect = function() return { Disconnect = function() end } end },
+                        Destroy = function() end,
+                        Finish = function() end,
+                        EndMinigame = function() end
+                    }
+                    if _G.ReelStartTick == myReelTick then
+                        _G.LastCatchTick = 0
+                        _G.IsReeling = false
+                        if _G.ResetAutoCastState then pcall(_G.ResetAutoCastState, true) end
+                    end
+                    isSnapping = false
+                    return dummyInstance
+                end
+            end
+        end
         local ok, instance = pcall(shieldOriginalStartReel, data)
         if not ok or not instance then
             if _G.ReelStartTick == myReelTick then
@@ -293,8 +157,7 @@ task.spawn(function()
             end)
         end
         _G.LastCatchTick = tick()
-        local snapEnabledInit = isAutoSnapEnabled()
-        if snapEnabledInit or (_G.Config and (_G.Config.InstantReel or _G.Config.AutoPerfectCatch)) then
+        if _G.Config and (_G.Config.InstantReel or _G.Config.AutoPerfectCatch) then
             local perfectChance = 100
             if type(_G.Config.PerfectCatchChance) == "number" then
                 perfectChance = _G.Config.PerfectCatchChance
@@ -313,7 +176,7 @@ task.spawn(function()
                     local conn = char:GetAttributeChangedSignal("Reeling"):Connect(function()
                         reeling = char:GetAttribute("Reeling")
                     end)
-                    while not reeling and not char:GetAttribute("Reeling") and t < reelTimeout do
+                    while not reeling and t < reelTimeout do
                         task.wait(0.05)
                         t = t + 0.05
                     end
@@ -325,7 +188,7 @@ task.spawn(function()
                     local isReady = false
                     if instance.OnReady then
                         local conn = instance.OnReady:Connect(function() isReady = true end)
-                        while not isReady and not instance.ready and t < readyTimeout do
+                        while not isReady and t < readyTimeout do
                             task.wait(0.05)
                             t = t + 0.05
                         end
@@ -337,31 +200,12 @@ task.spawn(function()
                         end
                     end
                 end
-                local shouldSnap = false
-                if isAutoSnapEnabled() then
-                    local fishObj = data.fish or (type(instance) == "table" and instance.fish)
-                    local okSnap, shouldKeep = pcall(checkSnapFilter, fishObj)
-                    if okSnap and shouldKeep == false then
-                        shouldSnap = true
-                    elseif not okSnap then
-                        warn("[AutoSnap] Filter error: " .. tostring(shouldKeep))
-                    end
-                end
-                if shouldSnap or (_G.Config and _G.Config.InstantReel) then
-                    if type(instance) == "table" then
-                        instance.__shieldShouldSnap = shouldSnap
-                    end
+                if _G.Config and _G.Config.InstantReel then
                     task.wait(0.28)
                     instance.active = true
                     instance.ready = true
                     local isBreakStreak = false
-                    if shouldSnap then
-                        isBreakStreak = true
-                        if _G.Config then
-                            _G.Config.BreakStreakCurrent = 0
-                        end
-                    elseif _G.Config and _G.Config.BreakStreakEnabled then
-                    if not shouldSnap and _G.Config and _G.Config.BreakStreakEnabled then
+                    if _G.Config and _G.Config.BreakStreakEnabled then
                         local gameStreak = 0
                         pcall(function()
                             local ps = workspace:FindFirstChild("PlayerStats")
@@ -383,25 +227,8 @@ task.spawn(function()
                     end
                     pcall(function()
                         if isBreakStreak then
-                        if shouldSnap then
                             _G.LocalReelsBroken = (_G.LocalReelsBroken or 0) + 1
                             _G.LocalCurrentStreak = 0
-                            if _G.Config then
-                                _G.Config.BreakStreakCurrent = 0
-                            end
-                            instance.perfect = false
-                            instance.progress = 0
-                            if typeof(instance.Finish) == "function" then
-                                instance:Finish(false)
-                            elseif typeof(instance.EndMinigame) == "function" then
-                                instance:EndMinigame(false)
-                            elseif instance.OnReelFinished then
-                                instance.OnReelFinished:Fire(false)
-                            end
-                        elseif isBreakStreak then
-                            _G.LocalReelsBroken = (_G.LocalReelsBroken or 0) + 1
-                            _G.LocalCurrentStreak = 0
-                            instance.perfect = false
                             instance.progress = 0
                             if typeof(instance.Finish) == "function" then
                                 instance:Finish(false)
@@ -502,13 +329,16 @@ task.spawn(function()
         return instance
     end
     task.spawn(function()
-        while myAutoReelVersion == _G.__ShieldAutoReelVersion do
+        while true do
             task.wait(5)
-            if myAutoReelVersion ~= _G.__ShieldAutoReelVersion then break end
             if _G.IsReeling and _G.ReelStartTick and (tick() - _G.ReelStartTick > 10) then
                 _G.IsReeling = false
+                isSnapping = false
                 _G.LastCatchTick = 0
                 if _G.ResetAutoCastState then pcall(_G.ResetAutoCastState, true) end
+            end
+            if isSnapping and _G.ReelStartTick and (tick() - _G.ReelStartTick > 5) then
+                isSnapping = false
             end
         end
     end)
