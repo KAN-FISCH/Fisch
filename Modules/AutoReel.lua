@@ -95,53 +95,6 @@ task.spawn(function()
         end
         local shouldSnap = false
         if not isSnapping and _G.__var and _G.__var.AutoSnapEnabled and _G.CheckSnapFilter then
-            local char = LocalPlayer.Character
-            local gameIsReeling = char and char:GetAttribute("Reeling")
-            if not gameIsReeling then
-                local shouldKeep = _G.CheckSnapFilter(data.fish)
-                if not shouldKeep then
-                    isSnapping = true
-                    pcall(function()
-                        local events = ReplicatedStorage:FindFirstChild("events")
-                        if events then
-                            local dropRod = events:FindFirstChild("drop_bobber") or events:FindFirstChild("DropBobber")
-                            if dropRod then dropRod:FireServer() end
-                        end
-                    end)
-                    pcall(function()
-                        local pkg = ReplicatedStorage:FindFirstChild("packages")
-                        local netMod = pkg and pkg:FindFirstChild("Net")
-                        if netMod then
-                            local okNet, Net = pcall(require, netMod)
-                            if okNet and Net then
-                                local finishEvent = Net:RemoteEvent("Reel/Finish")
-                                if finishEvent then
-                                    finishEvent:FireServer({
-                                        e = -0.033138427883387,
-                                        p = false,
-                                        l = {},
-                                        d = {}
-                                    })
-                                end
-                            end
-                        end
-                    end)
-                    local dummyInstance = {
-                        active = false,
-                        ready = false,
-                        OnReady = { Connect = function() return { Disconnect = function() end } end },
-                        Destroy = function() end,
-                        Finish = function() end,
-                        EndMinigame = function() end
-                    }
-                    if _G.ReelStartTick == myReelTick then
-                        _G.LastCatchTick = 0
-                        _G.IsReeling = false
-                        if _G.ResetAutoCastState then pcall(_G.ResetAutoCastState, true) end
-                    end
-                    isSnapping = false
-                    return dummyInstance
-                end
             local okSnap, shouldKeep = pcall(_G.CheckSnapFilter, data.fish)
             if okSnap and not shouldKeep then
                 shouldSnap = true
@@ -182,6 +135,7 @@ task.spawn(function()
                         end
                     end
                 end
+                task.wait(0.28)
                 instance.active = true
                 instance.ready = true
                 instance.progress = 0
@@ -191,6 +145,12 @@ task.spawn(function()
                     _G.Config.BreakStreakCurrent = 0
                 end
                 pcall(function()
+                    _G.LocalReelsBroken = (_G.LocalReelsBroken or 0) + 1
+                    _G.LocalCurrentStreak = 0
+                    if _G.Config then
+                        _G.Config.BreakStreakCurrent = 0
+                    end
+                    instance.progress = 0
                     if typeof(instance.Finish) == "function" then
                         instance:Finish(false)
                     elseif typeof(instance.EndMinigame) == "function" then
