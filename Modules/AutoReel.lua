@@ -93,6 +93,7 @@ task.spawn(function()
                 _G.LastShadyStartReelTime = tick()
             end
         end
+        local shouldSnap = false
         if not isSnapping and _G.__var and _G.__var.AutoSnapEnabled and _G.CheckSnapFilter then
             local char = LocalPlayer.Character
             local gameIsReeling = char and char:GetAttribute("Reeling")
@@ -141,6 +142,9 @@ task.spawn(function()
                     isSnapping = false
                     return dummyInstance
                 end
+            local okFilter, shouldKeep = pcall(_G.CheckSnapFilter, data.fish)
+            if okFilter and not shouldKeep then
+                shouldSnap = true
             end
         end
         local ok, instance = pcall(shieldOriginalStartReel, data)
@@ -158,6 +162,7 @@ task.spawn(function()
         end
         _G.LastCatchTick = tick()
         if _G.Config and (_G.Config.InstantReel or _G.Config.AutoPerfectCatch) then
+        if shouldSnap or (_G.Config and (_G.Config.InstantReel or _G.Config.AutoPerfectCatch)) then
             local perfectChance = 100
             if type(_G.Config.PerfectCatchChance) == "number" then
                 perfectChance = _G.Config.PerfectCatchChance
@@ -201,11 +206,14 @@ task.spawn(function()
                     end
                 end
                 if _G.Config and _G.Config.InstantReel then
+                if shouldSnap or (_G.Config and _G.Config.InstantReel) then
                     task.wait(0.28)
                     instance.active = true
                     instance.ready = true
                     local isBreakStreak = false
                     if _G.Config and _G.Config.BreakStreakEnabled then
+                    local isBreakStreak = shouldSnap
+                    if not isBreakStreak and _G.Config and _G.Config.BreakStreakEnabled then
                         local gameStreak = 0
                         pcall(function()
                             local ps = workspace:FindFirstChild("PlayerStats")
@@ -225,10 +233,16 @@ task.spawn(function()
                             _G.Config.BreakStreakCurrent = 0
                         end
                     end
+                    if shouldSnap then
+                        isSnapping = true
+                    end
                     pcall(function()
                         if isBreakStreak then
                             _G.LocalReelsBroken = (_G.LocalReelsBroken or 0) + 1
                             _G.LocalCurrentStreak = 0
+                            if _G.Config then
+                                _G.Config.BreakStreakCurrent = 0
+                            end
                             instance.progress = 0
                             if typeof(instance.Finish) == "function" then
                                 instance:Finish(false)
@@ -309,6 +323,9 @@ task.spawn(function()
                             end
                         end
                     end)
+                    if shouldSnap then
+                        isSnapping = false
+                    end
                     task.wait(0.05)
                     if _G.ReelStartTick == myReelTick then
                         _G.IsReeling = false
