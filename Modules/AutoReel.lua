@@ -12,12 +12,20 @@ local function getSnapFishLib()
         local shared = ReplicatedStorage:FindFirstChild("shared")
         local modules = shared and shared:FindFirstChild("modules")
         local library = modules and modules:FindFirstChild("library")
-        local fishMod = library and library:FindFirstChild("fish")
-        if fishMod then
-            cachedFishLib = require(fishMod)
-        elseif library then
-            local lib = require(library)
-            cachedFishLib = (lib and lib.fish) or lib
+        if library and library:IsA("ModuleScript") then
+            local okLib, lib = pcall(require, library)
+            if okLib and type(lib) == "table" then
+                cachedFishLib = lib.fish or lib.Fish or lib
+            end
+        end
+        if not cachedFishLib and library then
+            local fishMod = library:FindFirstChild("fish")
+            if fishMod and fishMod:IsA("ModuleScript") then
+                local okFish, fishTbl = pcall(require, fishMod)
+                if okFish and type(fishTbl) == "table" then
+                    cachedFishLib = fishTbl
+                end
+            end
         end
     end)
     return cachedFishLib
@@ -29,8 +37,20 @@ local function getSnapMutLib()
         local modules = shared and shared:FindFirstChild("modules")
         local fishing = modules and modules:FindFirstChild("fishing")
         local mutMod = fishing and fishing:FindFirstChild("mutations")
-        if mutMod then
-            cachedMutLib = require(mutMod)
+        if mutMod and mutMod:IsA("ModuleScript") then
+            local okMut, mutTbl = pcall(require, mutMod)
+            if okMut and type(mutTbl) == "table" then
+                cachedMutLib = mutTbl
+            end
+        end
+        if not cachedMutLib then
+            local library = modules and modules:FindFirstChild("library")
+            if library and library:IsA("ModuleScript") then
+                local okLib, lib = pcall(require, library)
+                if okLib and type(lib) == "table" and type(lib.mutations) == "table" then
+                    cachedMutLib = lib.mutations
+                end
+            end
         end
     end)
     return cachedMutLib
@@ -40,34 +60,51 @@ task.spawn(function()
     getSnapFishLib()
     getSnapMutLib()
 end)
-local function fallbackCheckSnapFilter(fishData)
+local function isAutoSnapEnabled()
+    local gVar = _G.__var
+    local envVar = getgenv and getgenv().__var
+    return (gVar and gVar.AutoSnapEnabled == true) or (envVar and envVar.AutoSnapEnabled == true) or false
+end
+local function getSnapField(fieldName)
+    local gVar = _G.__var
+    local envVar = getgenv and getgenv().__var
+    local v1 = gVar and gVar[fieldName]
+    local v2 = envVar and envVar[fieldName]
+    if type(v1) == "table" and next(v1) ~= nil then return v1 end
+    if type(v2) == "table" and next(v2) ~= nil then return v2 end
+    if type(v1) == "string" and v1 ~= "" then return v1 end
+    if type(v2) == "string" and v2 ~= "" then return v2 end
+    return v1 ~= nil and v1 or v2
+end
+local function checkSnapFilter(fishData)
     if not fishData then return true end
-    local var = _G.__var or (getgenv and getgenv().__var)
-    if not var then return true end
-    local names, relics, rarities = {}, {}, {}
     local names, relics, rarities, mutations, traits = {}, {}, {}, {}, {}
-    if type(var.SnapTargetManual) == "string" and var.SnapTargetManual ~= "" then
-        for t in string.gmatch(var.SnapTargetManual, "([^,]+)") do
+    local targetManual = getSnapField("SnapTargetManual")
+    if type(targetManual) == "string" and targetManual ~= "" then
+        for t in string.gmatch(targetManual, "([^,]+)") do
             local trimmed = t:match("^%s*(.-)%s*$")
             if trimmed ~= "" then table.insert(names, trimmed:lower()) end
         end
     end
-    if type(var.SnapRelics) == "table" then
-        for k, v in pairs(var.SnapRelics) do
+    local snapRelics = getSnapField("SnapRelics")
+    if type(snapRelics) == "table" then
+        for k, v in pairs(snapRelics) do
             if type(k) == "string" and v == true then table.insert(relics, k:lower())
             elseif type(v) == "string" and v ~= "" then table.insert(relics, v:lower()) end
         end
     end
-    if type(var.SnapRarity) == "table" then
-        for k, v in pairs(var.SnapRarity) do
+    local snapRarity = getSnapField("SnapRarity")
+    if type(snapRarity) == "table" then
+        for k, v in pairs(snapRarity) do
             if type(k) == "string" and v == true then table.insert(rarities, k:lower())
             elseif type(v) == "string" and v ~= "" then table.insert(rarities, v:lower()) end
         end
-    elseif type(var.SnapRarity) == "string" and var.SnapRarity ~= "" then
-        table.insert(rarities, var.SnapRarity:lower())
+    elseif type(snapRarity) == "string" and snapRarity ~= "" then
+        table.insert(rarities, snapRarity:lower())
     end
-    if type(var.SnapMutations) == "table" then
-        for k, v in pairs(var.SnapMutations) do
+    local snapMutations = getSnapField("SnapMutations")
+    if type(snapMutations) == "table" then
+        for k, v in pairs(snapMutations) do
             local val = (type(k) == "string" and v == true and k:lower()) or (type(v) == "string" and v ~= "" and v:lower())
             if val then
                 if val == "shiny" or val == "sparkling" then table.insert(traits, val)
@@ -78,7 +115,6 @@ local function fallbackCheckSnapFilter(fishData)
     local hasName = #names > 0
     local hasRelic = #relics > 0
     local hasRarity = #rarities > 0
-    if not hasName and not hasRelic and not hasRarity then return true end
     local hasMut = (#mutations > 0 or #traits > 0)
     if not hasName and not hasRelic and not hasRarity and not hasMut then return true end
     local fishName = tostring(fishData.Name or fishData.name or "Unknown")
@@ -90,9 +126,6 @@ local function fallbackCheckSnapFilter(fishData)
         if info then rarity = info.Rarity or info.rarity end
     end
     local fRarity = tostring(rarity or "Common"):lower()
-    if hasName then
-        for _, t in ipairs(names) do
-            if fName:find(t, 1, true) then return true end
     local nameMatch, relicMatch, rarityMatch, mutMatch = false, false, false, false
     for _, t in ipairs(names) do if fName:find(t, 1, true) then nameMatch = true break end end
     for _, t in ipairs(relics) do if fName:find(t, 1, true) then relicMatch = true break end end
@@ -104,10 +137,6 @@ local function fallbackCheckSnapFilter(fishData)
                 if (tr == "shiny" and fishData.Shiny) or (tr == "sparkling" and fishData.Sparkling) then traitOK = true break end
             end
         end
-    end
-    if hasRelic then
-        for _, t in ipairs(relics) do
-            if fName:find(t, 1, true) then return true end
         local mutOK = (#mutations == 0)
         if not mutOK then
             local rawMut = fishData.Mutation
@@ -130,10 +159,6 @@ local function fallbackCheckSnapFilter(fishData)
         end
         mutMatch = traitOK and mutOK
     end
-    if hasRarity then
-        for _, t in ipairs(rarities) do
-            if fRarity == t then return true end
-        end
     local targetFishOK = false
     if hasName and hasRarity then
         targetFishOK = (nameMatch or rarityMatch)
@@ -142,7 +167,6 @@ local function fallbackCheckSnapFilter(fishData)
     elseif hasRarity then
         targetFishOK = rarityMatch
     end
-    return false
     local shouldKeep = false
     if (hasName or hasRarity) and hasMut then
         shouldKeep = targetFishOK and mutMatch
@@ -154,8 +178,15 @@ local function fallbackCheckSnapFilter(fishData)
     if hasRelic and relicMatch then
         shouldKeep = true
     end
+    warn(string.format(
+        "[AutoSnap] %s (%s) | Mut=%s Shiny=%s Spark=%s | Keep=%s -> %s",
+        fishName, tostring(rarity or "Common"), tostring(fishData.Mutation or "None"),
+        tostring(fishData.Shiny == true), tostring(fishData.Sparkling == true),
+        tostring(shouldKeep), shouldKeep and "CATCH" or "CANCEL"
+    ))
     return shouldKeep
 end
+_G.CheckSnapFilter = checkSnapFilter
 task.spawn(function()
     local elapsed = 0
     while not ReplicatedStorage:FindFirstChild("client") and elapsed < 10 do
@@ -262,8 +293,7 @@ task.spawn(function()
             end)
         end
         _G.LastCatchTick = tick()
-        local snapVarInit = _G.__var or (getgenv and getgenv().__var)
-        local snapEnabledInit = (snapVarInit and snapVarInit.AutoSnapEnabled) == true
+        local snapEnabledInit = isAutoSnapEnabled()
         if snapEnabledInit or (_G.Config and (_G.Config.InstantReel or _G.Config.AutoPerfectCatch)) then
             local perfectChance = 100
             if type(_G.Config.PerfectCatchChance) == "number" then
@@ -308,13 +338,13 @@ task.spawn(function()
                     end
                 end
                 local shouldSnap = false
-                local curSnapVar = _G.__var or (getgenv and getgenv().__var)
-                if curSnapVar and curSnapVar.AutoSnapEnabled then
+                if isAutoSnapEnabled() then
                     local fishObj = data.fish or (type(instance) == "table" and instance.fish)
-                    local filterFn = _G.CheckSnapFilter or fallbackCheckSnapFilter
-                    local okSnap, shouldKeep = pcall(filterFn, fishObj)
+                    local okSnap, shouldKeep = pcall(checkSnapFilter, fishObj)
                     if okSnap and shouldKeep == false then
                         shouldSnap = true
+                    elseif not okSnap then
+                        warn("[AutoSnap] Filter error: " .. tostring(shouldKeep))
                     end
                 end
                 if shouldSnap or (_G.Config and _G.Config.InstantReel) then
@@ -331,6 +361,7 @@ task.spawn(function()
                             _G.Config.BreakStreakCurrent = 0
                         end
                     elseif _G.Config and _G.Config.BreakStreakEnabled then
+                    if not shouldSnap and _G.Config and _G.Config.BreakStreakEnabled then
                         local gameStreak = 0
                         pcall(function()
                             local ps = workspace:FindFirstChild("PlayerStats")
@@ -352,6 +383,22 @@ task.spawn(function()
                     end
                     pcall(function()
                         if isBreakStreak then
+                        if shouldSnap then
+                            _G.LocalReelsBroken = (_G.LocalReelsBroken or 0) + 1
+                            _G.LocalCurrentStreak = 0
+                            if _G.Config then
+                                _G.Config.BreakStreakCurrent = 0
+                            end
+                            instance.perfect = false
+                            instance.progress = 0
+                            if typeof(instance.Finish) == "function" then
+                                instance:Finish(false)
+                            elseif typeof(instance.EndMinigame) == "function" then
+                                instance:EndMinigame(false)
+                            elseif instance.OnReelFinished then
+                                instance.OnReelFinished:Fire(false)
+                            end
+                        elseif isBreakStreak then
                             _G.LocalReelsBroken = (_G.LocalReelsBroken or 0) + 1
                             _G.LocalCurrentStreak = 0
                             instance.perfect = false
