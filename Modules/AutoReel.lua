@@ -15,9 +15,17 @@ task.spawn(function()
     local ok, controller = pcall(require, ReplicatedStorage.client.legacyControllers.ReelController)
     if not ok or not controller then return end
     shieldOriginalStartReel = controller.StartReel
+    if not _G._ShieldOriginalStartReel then
+        _G._ShieldOriginalStartReel = controller.StartReel
+    end
+    shieldOriginalStartReel = _G._ShieldOriginalStartReel
     shieldReelHooked = true
     if controller.Update then
         local oldUpdate = controller.Update
+        if not _G._ShieldOriginalReelUpdate then
+            _G._ShieldOriginalReelUpdate = controller.Update
+        end
+        local oldUpdate = _G._ShieldOriginalReelUpdate
         controller.Update = function(self, dt)
             local barMult = (_G.__var and _G.__var.barSize) or (_G.Config and _G.Config.barSize) or 1
             if barMult and barMult > 1 then
@@ -95,53 +103,6 @@ task.spawn(function()
         end
         local shouldSnap = false
         if not isSnapping and _G.__var and _G.__var.AutoSnapEnabled and _G.CheckSnapFilter then
-            local char = LocalPlayer.Character
-            local gameIsReeling = char and char:GetAttribute("Reeling")
-            if not gameIsReeling then
-                local shouldKeep = _G.CheckSnapFilter(data.fish)
-                if not shouldKeep then
-                    isSnapping = true
-                    pcall(function()
-                        local events = ReplicatedStorage:FindFirstChild("events")
-                        if events then
-                            local dropRod = events:FindFirstChild("drop_bobber") or events:FindFirstChild("DropBobber")
-                            if dropRod then dropRod:FireServer() end
-                        end
-                    end)
-                    pcall(function()
-                        local pkg = ReplicatedStorage:FindFirstChild("packages")
-                        local netMod = pkg and pkg:FindFirstChild("Net")
-                        if netMod then
-                            local okNet, Net = pcall(require, netMod)
-                            if okNet and Net then
-                                local finishEvent = Net:RemoteEvent("Reel/Finish")
-                                if finishEvent then
-                                    finishEvent:FireServer({
-                                        e = -0.033138427883387,
-                                        p = false,
-                                        l = {},
-                                        d = {}
-                                    })
-                                end
-                            end
-                        end
-                    end)
-                    local dummyInstance = {
-                        active = false,
-                        ready = false,
-                        OnReady = { Connect = function() return { Disconnect = function() end } end },
-                        Destroy = function() end,
-                        Finish = function() end,
-                        EndMinigame = function() end
-                    }
-                    if _G.ReelStartTick == myReelTick then
-                        _G.LastCatchTick = 0
-                        _G.IsReeling = false
-                        if _G.ResetAutoCastState then pcall(_G.ResetAutoCastState, true) end
-                    end
-                    isSnapping = false
-                    return dummyInstance
-                end
             local okFilter, shouldKeep = pcall(_G.CheckSnapFilter, data.fish)
             if okFilter and not shouldKeep then
                 shouldSnap = true
@@ -161,7 +122,6 @@ task.spawn(function()
             end)
         end
         _G.LastCatchTick = tick()
-        if _G.Config and (_G.Config.InstantReel or _G.Config.AutoPerfectCatch) then
         if shouldSnap or (_G.Config and (_G.Config.InstantReel or _G.Config.AutoPerfectCatch)) then
             local perfectChance = 100
             if type(_G.Config.PerfectCatchChance) == "number" then
@@ -205,13 +165,10 @@ task.spawn(function()
                         end
                     end
                 end
-                if _G.Config and _G.Config.InstantReel then
                 if shouldSnap or (_G.Config and _G.Config.InstantReel) then
                     task.wait(0.28)
                     instance.active = true
                     instance.ready = true
-                    local isBreakStreak = false
-                    if _G.Config and _G.Config.BreakStreakEnabled then
                     local isBreakStreak = shouldSnap
                     if not isBreakStreak and _G.Config and _G.Config.BreakStreakEnabled then
                         local gameStreak = 0
@@ -237,6 +194,7 @@ task.spawn(function()
                         isSnapping = true
                     end
                     pcall(function()
+                    local okFinish, errFinish = pcall(function()
                         if isBreakStreak then
                             _G.LocalReelsBroken = (_G.LocalReelsBroken or 0) + 1
                             _G.LocalCurrentStreak = 0
@@ -323,6 +281,9 @@ task.spawn(function()
                             end
                         end
                     end)
+                    if not okFinish then
+                        warn("[AutoReel] Finish error:", errFinish)
+                    end
                     if shouldSnap then
                         isSnapping = false
                     end
