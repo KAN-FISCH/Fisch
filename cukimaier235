@@ -17,6 +17,53 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local TextService = game:GetService("TextService")
 local StatsService = game:GetService("Stats")
+local GuiService = game:GetService("GuiService")
+
+local function GetViewportSize()
+    local cam = workspace.CurrentCamera
+    if cam and cam.ViewportSize.X > 0 and cam.ViewportSize.Y > 0 then
+        return cam.ViewportSize
+    end
+    return Vector2.new(1280, 720)
+end
+
+local function GetTopInset()
+    local topInset = 0
+    pcall(function()
+        local tl = GuiService:GetGuiInset()
+        if tl then topInset = tl.Y end
+    end)
+    return topInset
+end
+
+local function IsMobileViewport(vp)
+    vp = vp or GetViewportSize()
+    if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+        return true
+    end
+    if vp.Y <= 540 or vp.X <= 960 then
+        return true
+    end
+    return false
+end
+
+local function BindViewportChanged(callback)
+    local camConn = nil
+    local function attachCamera(cam)
+        if camConn and camConn.Connected then camConn:Disconnect() end
+        camConn = nil
+        if cam then
+            camConn = TrackConn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                pcall(callback)
+            end))
+        end
+        pcall(callback)
+    end
+    TrackConn(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+        attachCamera(workspace.CurrentCamera)
+    end))
+    attachCamera(workspace.CurrentCamera)
+end
 
 local ProtectGui = protectgui or (syn and syn.protect_gui) or function() end
 
@@ -238,6 +285,7 @@ function Speed_Library:SetNotification(Config)
             ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
             ResetOnSpawn = false,
             IgnoreGuiInset = true,
+            DisplayOrder = 20,
             Name = "ShieldNotificationGui",
         }, GetGuiParent())
         ProtectGui(GlobalNotificationGui)
@@ -249,6 +297,16 @@ function Speed_Library:SetNotification(Config)
             Size = UDim2.new(0, 276, 0, 360),
             Name = "NotificationLayout",
         }, GlobalNotificationGui)
+
+        local notifScale = Custom:Create("UIScale", {
+            Scale = 1,
+            Name = "ResponsiveScale",
+        }, GlobalNotificationLayout)
+        BindViewportChanged(function()
+            if not notifScale or not notifScale.Parent then return end
+            local vp = GetViewportSize()
+            notifScale.Scale = IsMobileViewport(vp) and math.clamp(vp.Y / 500, 0.65, 0.85) or 1
+        end)
 
         Custom:Create("UIListLayout", {
             FillDirection = Enum.FillDirection.Vertical,
@@ -347,6 +405,7 @@ local function CreateEngineToolstrip()
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
         ResetOnSpawn = false,
         IgnoreGuiInset = true,
+        DisplayOrder = 10,
     }, GetGuiParent())
     ProtectGui(GlobalDockGui)
 
@@ -361,6 +420,16 @@ local function CreateEngineToolstrip()
     }, GlobalDockGui)
     AddCorner(Strip, 2)
     AddStroke(Strip, Theme.BorderOuter, 1)
+
+    local StripScale = Custom:Create("UIScale", {
+        Scale = 1,
+        Name = "ResponsiveScale",
+    }, Strip)
+    BindViewportChanged(function()
+        if not StripScale or not StripScale.Parent then return end
+        local vp = GetViewportSize()
+        StripScale.Scale = IsMobileViewport(vp) and math.clamp(vp.X / 920, 0.72, 0.90) or 1
+    end)
 
     -- Helper for flat toolstrip buttons
     local function MakeStripBtn(name, text, xPos, width, isPrimary)
@@ -540,14 +609,82 @@ function Speed_Library:CreateWindow(Config)
     AddCorner(WindowHolder, 2)
     AddStroke(WindowHolder, Theme.BorderOuter, 1)
 
+    local WindowScale = Custom:Create("UIScale", {
+        Scale = 1,
+        Name = "ResponsiveScale",
+    }, WindowHolder)
+
     if SetDockActiveState then SetDockActiveState(InitialVisible) end
 
     local isMaximized = false
+    local userScaleMult = tonumber(Config.Scale) or 1
+    local hasUserDragged = false
+    local scaleReadoutLabel = nil
+
+    local function ApplyResponsiveLayout(recenter)
+        if not WindowHolder or not WindowHolder.Parent then return end
+        local vp = GetViewportSize()
+        local isMobile = IsMobileViewport(vp)
+        local insetTop = GetTopInset()
+        local topSafe = math.max(insetTop, 36)
+
+        local targetSize
+        if isMaximized then
+            targetSize = isMobile and SizeUi or UDim2.fromOffset(880, 540)
+        else
+            targetSize = SizeUi
+        end
+        WindowHolder.Size = targetSize
+
+        local baseW = (targetSize.X.Offset > 0 and targetSize.X.Offset) or 700
+        local baseH = (targetSize.Y.Offset > 0 and targetSize.Y.Offset) or 430
+
+        local autoScale = 1
+        if isMobile then
+            local isPortrait = vp.X < vp.Y
+            if isMaximized then
+                local maxW = vp.X * 0.94
+                local maxH = math.max(180, (vp.Y - topSafe - 10) * 0.92)
+                autoScale = math.clamp(math.min(maxW / baseW, maxH / baseH), 0.40, 1)
+            else
+                local maxW = vp.X * (isPortrait and 0.90 or 0.76)
+                local maxH = math.max(160, (vp.Y - topSafe - 16) * 0.80)
+                autoScale = math.clamp(math.min(maxW / baseW, maxH / baseH), 0.40, 0.82)
+            end
+        else
+            local maxW = vp.X * 0.92
+            local maxH = math.max(240, (vp.Y - 40) * 0.90)
+            autoScale = math.clamp(math.min(1, maxW / baseW, maxH / baseH), 0.50, 1)
+        end
+
+        local finalScale = math.clamp(autoScale * userScaleMult, 0.35, 1.25)
+        WindowScale.Scale = finalScale
+
+        if recenter or not hasUserDragged then
+            local offsetY = isMobile and math.floor(topSafe * 0.45) or 8
+            WindowHolder.Position = UDim2.new(0.5, 0, 0.5, offsetY)
+        end
+
+        if scaleReadoutLabel and scaleReadoutLabel.Parent then
+            local pct = math.floor(finalScale * 100 + 0.5)
+            if math.abs(userScaleMult - 1) < 0.01 then
+                scaleReadoutLabel.Text = string.format("Auto (%d%%)", pct)
+            else
+                scaleReadoutLabel.Text = string.format("%d%%", pct)
+            end
+        end
+    end
+
+    BindViewportChanged(function()
+        ApplyResponsiveLayout(false)
+    end)
+
     local function SetWindowVisible(vis)
         if vis == WindowHolder.Visible then return end
         WindowHolder.Visible = vis
         if vis then
             WindowHolder.Size = isMaximized and UDim2.fromOffset(880, 540) or SizeUi
+            ApplyResponsiveLayout(false)
         end
         if SetDockActiveState then SetDockActiveState(vis) end
     end
@@ -571,6 +708,11 @@ function Speed_Library:CreateWindow(Config)
         Name = "Titlebar",
     }, WindowHolder)
     MakeDraggable(Titlebar, WindowHolder)
+    Titlebar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            hasUserDragged = true
+        end
+    end)
 
     -- Bottom hairline under titlebar
     Custom:Create("Frame", {
@@ -663,6 +805,7 @@ function Speed_Library:CreateWindow(Config)
     MaxBtn.Activated:Connect(function()
         isMaximized = not isMaximized
         WindowHolder.Size = isMaximized and UDim2.fromOffset(880, 540) or SizeUi
+        ApplyResponsiveLayout(true)
     end)
     CloseBtn.Activated:Connect(function()
         SetWindowVisible(false)
@@ -910,6 +1053,7 @@ function Speed_Library:CreateWindow(Config)
     Custom:Create("TextLabel", {
         Font = Enum.Font.Code,
         Text = "Keybind   : RightControl\nInterface : Dear ImGui / Blender v3.0\nBatching  : Native 2px Flat (0 Idle CPU)\nPlatform  : " .. (UserInputService.TouchEnabled and "Touch" or "Desktop"),
+        Text = "Keybind   : RightControl\nInterface : Dear ImGui / Blender v3.0\nBatching  : Native 2px Flat (0 Idle CPU)\nPlatform  : " .. (IsMobileViewport() and "Mobile / Touch" or "Desktop"),
         TextColor3 = Theme.TextSecondary,
         TextSize = 11,
         LineHeight = 1.35,
@@ -917,8 +1061,71 @@ function Speed_Library:CreateWindow(Config)
         TextYAlignment = Enum.TextYAlignment.Top,
         BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 84),
+        Size = UDim2.new(1, 0, 0, 72),
         ZIndex = 24,
     }, SettingsBody)
+
+    -- Compact UI Scale Control Row (- / Auto / +)
+    local ScaleRow = Custom:Create("Frame", {
+        BackgroundColor3 = Theme.WellBg,
+        BorderSizePixel = 0,
+        Position = UDim2.new(0, 0, 0, 78),
+        Size = UDim2.new(1, 0, 0, 26),
+        ZIndex = 24,
+    }, SettingsBody)
+    AddCorner(ScaleRow, 2)
+    AddStroke(ScaleRow, Theme.BorderWell, 1)
+
+    Custom:Create("TextLabel", {
+        Font = Enum.Font.SourceSansSemibold,
+        Text = "UI Scale",
+        TextColor3 = Theme.TextPrimary,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0, 8, 0, 0),
+        Size = UDim2.new(0, 72, 1, 0),
+        ZIndex = 25,
+    }, ScaleRow)
+
+    local function MakeScaleBtn(txt, xOffset, width)
+        local b = Custom:Create("TextButton", {
+            AutoButtonColor = false,
+            BackgroundColor3 = Theme.ButtonBg,
+            BorderSizePixel = 0,
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, xOffset, 0.5, 0),
+            Size = UDim2.fromOffset(width, 20),
+            Font = Enum.Font.SourceSansBold,
+            Text = txt,
+            TextColor3 = Theme.TextPrimary,
+            TextSize = 11,
+            ZIndex = 25,
+        }, ScaleRow)
+        AddCorner(b, 2)
+        b.MouseEnter:Connect(function() b.BackgroundColor3 = Theme.ButtonHover end)
+        b.MouseLeave:Connect(function() b.BackgroundColor3 = Theme.ButtonBg end)
+        return b
+    end
+
+    local ScalePlusBtn = MakeScaleBtn("+", -3, 24)
+    local ScaleResetBtn = MakeScaleBtn("Auto", -30, 82)
+    local ScaleMinusBtn = MakeScaleBtn("-", -115, 24)
+    scaleReadoutLabel = ScaleResetBtn
+    ApplyResponsiveLayout(false)
+
+    ScaleMinusBtn.Activated:Connect(function()
+        userScaleMult = math.clamp(userScaleMult - 0.08, 0.60, 1.40)
+        ApplyResponsiveLayout(false)
+    end)
+    ScalePlusBtn.Activated:Connect(function()
+        userScaleMult = math.clamp(userScaleMult + 0.08, 0.60, 1.40)
+        ApplyResponsiveLayout(false)
+    end)
+    ScaleResetBtn.Activated:Connect(function()
+        userScaleMult = 1
+        ApplyResponsiveLayout(true)
+    end)
 
     local UnloadBtn = Custom:Create("TextButton", {
         AutoButtonColor = false,
@@ -2160,6 +2367,13 @@ function Speed_Library:CreateWindow(Config)
 
     function Tabs:SetVisible(vis) SetWindowVisible(vis) end
     function Tabs:Toggle() SetWindowVisible(not WindowHolder.Visible) end
+    function Tabs:SetScale(mult)
+        if type(mult) == "number" then
+            userScaleMult = math.clamp(mult, 0.50, 1.50)
+            ApplyResponsiveLayout(false)
+        end
+    end
+    function Tabs:GetScale() return WindowScale.Scale end
 
     Speed_Library.ActiveWindow = Tabs
 
@@ -2214,6 +2428,17 @@ function Speed_Library:CreateROGLauncher(Config)
     }, Gui)
     AddCorner(Dialog, 2)
     AddStroke(Dialog, Theme.BorderOuter, 1)
+
+    local DialogScale = Custom:Create("UIScale", {
+        Scale = 1,
+        Name = "ResponsiveScale",
+    }, Dialog)
+    do
+        local vp = GetViewportSize()
+        if IsMobileViewport(vp) then
+            DialogScale.Scale = math.clamp(math.min((vp.X * 0.85) / 340, (vp.Y * 0.65) / 140), 0.55, 0.90)
+        end
+    end
 
     local Bar = Custom:Create("Frame", {
         BackgroundColor3 = Theme.TitleBg,
