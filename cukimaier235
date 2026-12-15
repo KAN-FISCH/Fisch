@@ -2,6 +2,7 @@
     Shield Engine UI Library v3.0 (GUIENC — Dear ImGui / Blender Pro Edition)
     Anti-Slop Workstation Inspector Architecture:
     - Neutral dark graphite palette (#1D1D1F / #161618 / #242427) with Steel Blue (#4772B3) focus — ZERO neon, ZERO gradients, ZERO SaaS pill clutter
+    - Deep obsidian-black palette (#0B0810 / #100C16 / #161020) with Royal Purple (#9333EA) focus — ZERO neon, ZERO gradients, ZERO SaaS pill clutter
     - Sharp 2px corners, flat dense inspector rows (26px), collapsible ImGui-style section headers
     - Authentic square [✓] checkboxes, Blender-style inline fill-bar drag sliders, flat ImGui combos & buttons
     - Compact left sidebar navigation tree with live Filter box + empty-section auto-hide
@@ -81,6 +82,8 @@ end
 -- ============================================================================
 -- PRO ENGINE / DEAR IMGUI & BLENDER COLOR SYSTEM — DARK PURPLE EDITION
 -- Matte Deep Aubergine-Charcoal + Royal Dark Violet (Zero Neon, Zero Gradients)
+-- PRO ENGINE / DEAR IMGUI & BLENDER COLOR SYSTEM — PURPLE & BLACK EDITION
+-- Pitch Obsidian-Black + True Royal Purple (Ungu Hitam, Zero Blue Shift)
 -- ============================================================================
 local Theme = {
     WindowBg      = Color3.fromRGB(26, 23, 33),   -- #1A1721 Matte Deep Aubergine Charcoal
@@ -88,6 +91,11 @@ local Theme = {
     SidebarBg     = Color3.fromRGB(22, 19, 29),   -- #16131D Left Navigation Rail
     SectionBg     = Color3.fromRGB(34, 30, 44),   -- #221E2C CollapsingHeader Bar
     SectionHover  = Color3.fromRGB(43, 38, 56),   -- #2B2638 Header Hover
+    WindowBg      = Color3.fromRGB(16, 12, 22),   -- #100C16 Deep Obsidian Black
+    TitleBg       = Color3.fromRGB(10, 8, 15),    -- #0A080F Pitch Black Titlebar
+    SidebarBg     = Color3.fromRGB(13, 10, 18),   -- #0D0A12 Black Navigation Rail
+    SectionBg     = Color3.fromRGB(24, 17, 34),   -- #181122 Dark Purple-Black Header
+    SectionHover  = Color3.fromRGB(36, 23, 52),   -- #241734 Purple Header Hover
 
     RowBg         = Color3.fromRGB(26, 23, 33),   -- #1A1721 Flat Row
     RowHover      = Color3.fromRGB(35, 31, 46),   -- #231F2E Row Hover
@@ -96,11 +104,22 @@ local Theme = {
     ButtonBg      = Color3.fromRGB(40, 35, 52),   -- #282334 Flat ImGui Button
     ButtonHover   = Color3.fromRGB(52, 46, 68),   -- #342E44 Button Hover
     ButtonPress   = Color3.fromRGB(110, 75, 168), -- #6E4BA8 Active Press
+    RowBg         = Color3.fromRGB(16, 12, 22),   -- #100C16 Flat Obsidian Row
+    RowHover      = Color3.fromRGB(28, 19, 40),   -- #1C1328 Dark Purple Row Hover
+    WellBg        = Color3.fromRGB(9, 7, 13),     -- #09070D Recessed Pitch-Black Well
+    WellHover     = Color3.fromRGB(20, 14, 29),   -- #140E1D Recessed Hover
+    ButtonBg      = Color3.fromRGB(30, 20, 44),   -- #1E142C Dark Purple-Black Button
+    ButtonHover   = Color3.fromRGB(46, 29, 68),   -- #2E1D44 Purple Button Hover
+    ButtonPress   = Color3.fromRGB(147, 51, 234), -- #9333EA Active Royal Purple Press
 
     BorderOuter   = Color3.fromRGB(59, 52, 77),   -- #3B344D Crisp Outer Frame
     BorderSubtle  = Color3.fromRGB(43, 37, 56),   -- #2B2538 Structural Dividers
     BorderWell    = Color3.fromRGB(53, 46, 70),   -- #352E46 Widget Border
     BorderHover   = Color3.fromRGB(82, 71, 107),  -- #52476B Widget Hover Border
+    BorderOuter   = Color3.fromRGB(74, 42, 108),  -- #4A2A6C Crisp Dark Purple Outer Frame
+    BorderSubtle  = Color3.fromRGB(42, 26, 62),   -- #2A1A3E Purple-Black Dividers
+    BorderWell    = Color3.fromRGB(58, 34, 86),   -- #3A2256 Widget Purple Border
+    BorderHover   = Color3.fromRGB(116, 62, 174), -- #743EAE Purple Hover Border
 
     Accent        = Color3.fromRGB(110, 75, 168), -- #6E4BA8 Refined Matte Dark Purple
     AccentHover   = Color3.fromRGB(131, 93, 194), -- #835DC2 Dark Purple Hover
@@ -108,10 +127,19 @@ local Theme = {
     Danger        = Color3.fromRGB(164, 54, 68),  -- #A43644 Muted Engine Crimson
     DangerHover   = Color3.fromRGB(192, 66, 82),
     StatusOk      = Color3.fromRGB(92, 168, 120), -- #5CA878 Muted Telemetry Green
+    Accent        = Color3.fromRGB(147, 51, 234), -- #9333EA True Royal Purple (Ungu)
+    AccentHover   = Color3.fromRGB(168, 85, 247), -- #A855F7 Bright Purple Hover
+    AccentRowBg   = Color3.fromRGB(46, 20, 72),   -- #2E1448 Selected Tab / Option Purple
+    Danger        = Color3.fromRGB(178, 48, 72),  -- #B23048 Muted Engine Crimson
+    DangerHover   = Color3.fromRGB(208, 62, 88),
+    StatusOk      = Color3.fromRGB(92, 178, 126), -- #5CB27E Muted Telemetry Green
 
     TextPrimary   = Color3.fromRGB(234, 230, 242),-- #EAE6F2 Crisp Warm-White Label
     TextSecondary = Color3.fromRGB(169, 161, 186),-- #A9A1BA Muted Lavender-Slate Label
     TextMuted     = Color3.fromRGB(114, 106, 132),-- #726A84 Placeholder / Index
+    TextPrimary   = Color3.fromRGB(242, 236, 250),-- #F2ECFA Crisp White-Lavender Label
+    TextSecondary = Color3.fromRGB(182, 165, 204),-- #B6A5CC Muted Lavender Label
+    TextMuted     = Color3.fromRGB(122, 104, 144),-- #7A6890 Placeholder / Index
     TextWhite     = Color3.fromRGB(255, 255, 255),
 }
 
@@ -340,6 +368,7 @@ function Speed_Library:SetNotification(Config)
     AddStroke(Box, Theme.BorderOuter, 1)
 
     -- Sharp 2px Steel Blue left status rule
+    -- Sharp 2px Royal Purple left status rule
     Custom:Create("Frame", {
         BackgroundColor3 = Theme.Accent,
         BorderSizePixel = 0,
@@ -683,7 +712,6 @@ function Speed_Library:CreateWindow(Config)
         if vis == WindowHolder.Visible then return end
         WindowHolder.Visible = vis
         if vis then
-            WindowHolder.Size = isMaximized and UDim2.fromOffset(880, 540) or SizeUi
             ApplyResponsiveLayout(false)
         end
         if SetDockActiveState then SetDockActiveState(vis) end
@@ -724,6 +752,7 @@ function Speed_Library:CreateWindow(Config)
     }, Titlebar)
 
     -- Tiny crisp 8x8 Steel Blue engine marker square
+    -- Tiny crisp 8x8 Royal Purple engine marker square
     Custom:Create("Frame", {
         BackgroundColor3 = Theme.Accent,
         BorderSizePixel = 0,
@@ -804,7 +833,6 @@ function Speed_Library:CreateWindow(Config)
     end)
     MaxBtn.Activated:Connect(function()
         isMaximized = not isMaximized
-        WindowHolder.Size = isMaximized and UDim2.fromOffset(880, 540) or SizeUi
         ApplyResponsiveLayout(true)
     end)
     CloseBtn.Activated:Connect(function()
@@ -1052,7 +1080,6 @@ function Speed_Library:CreateWindow(Config)
 
     Custom:Create("TextLabel", {
         Font = Enum.Font.Code,
-        Text = "Keybind   : RightControl\nInterface : Dear ImGui / Blender v3.0\nBatching  : Native 2px Flat (0 Idle CPU)\nPlatform  : " .. (UserInputService.TouchEnabled and "Touch" or "Desktop"),
         Text = "Keybind   : RightControl\nInterface : Dear ImGui / Blender v3.0\nBatching  : Native 2px Flat (0 Idle CPU)\nPlatform  : " .. (IsMobileViewport() and "Mobile / Touch" or "Desktop"),
         TextColor3 = Theme.TextSecondary,
         TextSize = 11,
@@ -1060,7 +1087,6 @@ function Speed_Library:CreateWindow(Config)
         TextXAlignment = Enum.TextXAlignment.Left,
         TextYAlignment = Enum.TextYAlignment.Top,
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, 84),
         Size = UDim2.new(1, 0, 0, 72),
         ZIndex = 24,
     }, SettingsBody)
